@@ -6,7 +6,7 @@ permissions:
 jobs:
   demo:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,8 +17,13 @@ jobs:
       - name: Fetch consented face clip (MCD-rPPG, CC BY 4.0)
         run: |
           curl -fL --retry 3 -o mcd.avi "https://huggingface.co/datasets/kyegorov/mcd_rppg/resolve/main/video/1181_IriunWebcam_before.avi"
-          ffmpeg -y -v error -i mcd.avi -t 60 -vf scale=640:480 -r 30 -c:v libx264 -pix_fmt yuv420p -an face-clip.mp4
-          ffprobe -v error -show_entries format=duration -of csv=p=0 face-clip.mp4
+          ffprobe -v error -show_entries stream=width,height,avg_frame_rate -show_entries format=duration -of default=noprint_wrappers=1 mcd.avi
+          # Full length (no -t trim): breathing rate is a ~30s-window signal and
+          # pulse/HRV need a long window too. Center-crop keeps face + chest,
+          # enlarges them in frame, and lifts brightness/contrast so the dark
+          # shirt still shows chest motion.
+          ffmpeg -y -v error -i mcd.avi -vf "crop=trunc(iw*0.75/2)*2:trunc(ih/2)*2:trunc(iw*0.125/2)*2:0,scale=960:-2:flags=lanczos,eq=brightness=0.02:contrast=1.08:saturation=1.15:gamma=1.12,fps=30" -c:v libx264 -pix_fmt yuv420p -an face-clip.mp4
+          ffprobe -v error -show_entries stream=width,height,avg_frame_rate -show_entries format=duration -of default=noprint_wrappers=1 face-clip.mp4
       - name: Install SDK
         run: npm ci --no-audit --no-fund
       - name: Test
