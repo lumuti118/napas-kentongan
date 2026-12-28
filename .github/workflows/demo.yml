@@ -1,0 +1,40 @@
+name: qualified-demo
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install ffmpeg and fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+      - name: Fetch consented face clip (MCD-rPPG, CC BY 4.0)
+        run: |
+          curl -fL --retry 3 -o mcd.avi "https://huggingface.co/datasets/kyegorov/mcd_rppg/resolve/main/video/1181_IriunWebcam_before.avi"
+          ffmpeg -y -v error -i mcd.avi -t 60 -vf scale=640:480 -r 30 -c:v libx264 -pix_fmt yuv420p -an face-clip.mp4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 face-clip.mp4
+      - name: Install SDK
+        run: npm ci --no-audit --no-fund
+      - name: Test
+        run: npm test
+      - name: Qualified demo (real SmartSpectra SDK, samples>0 gate)
+        env:
+          SMARTSPECTRA_API_KEY: ${{ secrets.SMARTSPECTRA_API_KEY }}
+          FACE_CLIP: face-clip.mp4
+        run: npm run demo
+      - name: Show result summary
+        run: cat demo-result.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: presage-demo
+          path: |
+            demo-result.json
+            demo.mp4
+            screenshot.png
+          if-no-files-found: error
