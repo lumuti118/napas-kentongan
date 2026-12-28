@@ -5,10 +5,14 @@ import { breathPhase, score } from './game.mjs';
 loadEnv();
 const state = { status: 'idle', rates: [], error: null, startedAt: null };
 const snapshot = () => {
-  const rates = state.rates.map(s => s.rate);
+  const breathing = state.rates.filter(s => s.kind === 'breathing');
+  const pulse = state.rates.filter(s => s.kind === 'pulse');
+  const rates = breathing.map(s => s.rate);
   const last = rates.at(-1) ?? null;
-  return { status: state.status, error: state.error, last, phase: last ? breathPhase(last) : 'waiting',
-           samples: state.rates, ...score(rates), hasKey: !!process.env.SMARTSPECTRA_API_KEY,
+  return { status: state.status, error: state.error, last, lastPulse: pulse.at(-1)?.rate ?? null,
+           phase: last ? breathPhase(last) : 'waiting',
+           samples: state.rates, signalCounts: { breathing: breathing.length, pulse: pulse.length },
+           ...score(rates), hasKey: !!process.env.SMARTSPECTRA_API_KEY,
            hasClip: !!process.env.FACE_CLIP };
 };
 
@@ -35,12 +39,14 @@ Nothing is stored. Wellness game, not a medical device.</p>
 <script>
 go.onclick=async()=>{go.disabled=true;await fetch('/api/measure',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({consent:true})});poll()};
 async function poll(){const s=await(await fetch('/api/state')).json();
- rate.textContent=s.last? s.last.toFixed(1)+' breaths/min · '+s.phase : (s.error||s.status);
+ rate.textContent=s.last? 'BREATHING '+s.last.toFixed(1)+' breaths/min · '+s.phase
+   : s.lastPulse? 'PULSE '+s.lastPulse.toFixed(1)+' bpm' : (s.error||s.status);
  rate.className=s.phase==='fast'?'fast':'calm';
  drum.style.transform='scale('+(s.phase==='calm'?1.15:1)+')';
- meta.textContent='strikes '+s.strikes+' · calm ratio '+Math.round(s.calmRatio*100)+'% · samples '+s.samples.length+' · '+s.status;
+ meta.textContent='strikes '+s.strikes+' · calm ratio '+Math.round(s.calmRatio*100)+'% · breathing samples '+s.signalCounts.breathing+' · pulse samples '+s.signalCounts.pulse+' · '+s.status;
+ const chartSamples=s.samples.filter(p=>p.kind==='breathing');
  const c=chart.getContext('2d');c.clearRect(0,0,640,160);c.strokeStyle='#7fe07f';c.lineWidth=3;c.beginPath();
- s.samples.forEach((p,i)=>{const x=i/Math.max(1,s.samples.length-1)*620+10,y=150-Math.min(30,p.rate)/30*140;i?c.lineTo(x,y):c.moveTo(x,y)});c.stroke();
+ chartSamples.forEach((p,i)=>{const x=i/Math.max(1,chartSamples.length-1)*620+10,y=150-Math.min(30,p.rate)/30*140;i?c.lineTo(x,y):c.moveTo(x,y)});c.stroke();
  if(s.status==='running')setTimeout(poll,500); else go.disabled=false;}
 poll();
 </script>`;
