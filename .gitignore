@@ -1,0 +1,7 @@
+.env
+node_modules/
+demo-result.json
+demo.mp4
+screenshot.png
+face-clip.mp4
+mcd.avi
